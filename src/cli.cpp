@@ -27,8 +27,10 @@ void CLI::printHelp(std::ostream& output) const {
            << "  vcslite status\n"
            << "  vcslite checkout <id> [--force]\n"
            << "  vcslite --help\n\n"
+           << "Example: vcslite init; vcslite commit -m \"first version\"; vcslite status\n"
+           << "Example: vcslite log; vcslite checkout 000001 --force\n\n"
            << "--force replaces unsaved files after making a preserved backup.\n"
-           << "Project stage: buildable skeleton. Repository operations are not implemented.\n";
+           << "Run commands from the working directory; .vcslite stores local history.\n";
 }
 
 int CLI::run(const std::vector<std::string>& args,
