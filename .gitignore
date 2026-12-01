@@ -3,6 +3,7 @@
 /build-*/
 /out/
 /install/
+/install-*/
 CMakeUserPresets.json
 
 # Local VCS Lite repositories and editor settings.
