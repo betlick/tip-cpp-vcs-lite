@@ -180,3 +180,54 @@ Apple Clang 21.0.0 и CMake 4.5.0 без предупреждений компи
 временной полной реализации и не описывают текущий состав проекта.
 Интеграционный сценарий `repository_smoke` временно снят с регистрации CTest;
 вместо него проверяется инициализация и пустая история без FileStore.
+
+## Интеграция FileStore: Windows, 01.12.2026
+
+Проверка выполнена в ветке `feature/file-store`, основанной на коммите
+`71442ac`, с реализацией FileStore и первоначальным набором из семи тестов.
+Windows build 26200.9974, SDK 10.0.26100.0, MSBuild
+18.12.3-1.26559.12+8df097b6f, конфигурации Debug и Release. Использован
+ранее настроенный каталог `build-msvc`.
+
+```cmd
+cmake -S . -B build-msvc
+cmake --build build-msvc --config Debug
+ctest --test-dir build-msvc -C Debug --output-on-failure
+cmake --build build-msvc --config Release
+ctest --test-dir build-msvc -C Release --output-on-failure
+cmake --install build-msvc --config Release --prefix install-msvc
+install-msvc\bin\vcslite.exe --help
+```
+
+| Тест | Debug, с | Release, с |
+| --- | ---: | ---: |
+| cli_help | 0,06 | 0,04 |
+| cli_invalid_command | 0,05 | 0,04 |
+| cli_argument_matrix | 0,17 | 0,13 |
+| repository_metadata_smoke | 0,09 | 0,06 |
+| file_store_checks | 1,90 | 0,93 |
+| repository_smoke | 0,32 | 0,20 |
+| repository_files | 0,25 | 0,18 |
+| Всего | 7/7, 2,97 с | 7/7, 1,63 с |
+
+Сборки завершились без ошибок и предупреждений в представленном выводе.
+Установка Release выполнена. Запуск справки и полный цикл из отдельной
+рабочей папки успешны. При переключении 000001 и 000002 восстановлены тексты
+`Version 1` и `Version 2`; в журнале HEAD соответствует выбранной версии.
+Ручная проверка также подтвердила категории added/modified/deleted, отказ
+обычного checkout при несохранённых изменениях (код 1) и сохранение копии при
+`checkout --force`. Внешний файл `protected.txt` не изменился при попытке
+операции через junction: программа вывела `Reparse point is not supported`.
+
+Ограничение: тесты создания файловой и каталожной символической ссылки внутри
+`file_store_checks` выдали `SKIP` из-за отсутствия права Windows. Это не
+считается прохождением соответствующих сценариев. Проверка junction выполнена
+отдельно. Повторный запуск `file_store_checks -V`: Passed, 1,91 с, те же SKIP.
+
+Уточнённые тесты `file_store_checks` и `repository_files` дополнительно
+проверяют сохранение времени изменения, абсолютные и конфликтующие пути,
+переход со старого изменённого HEAD на последнюю версию, пустой начальный
+коммит и Unicode на уровне CLI. В Windows они требуют нового запуска.
+Дополнительный сценарий Windows для ошибок записи HEAD и производительности
+подготовлен, но ещё не выполнен. Чистая сборка этой версии на Windows и
+повторная приёмка на macOS также остаются необходимыми.

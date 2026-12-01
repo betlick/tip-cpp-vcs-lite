@@ -1,8 +1,8 @@
 # Структура VCS Lite
 
 Документ описывает структуру реализации. Обязательные требования находятся
-в [SRS](../VCS_Lite_SRS.pdf). CLI, Repository и MetadataStore реализованы,
-а FileStore ожидает реализации напарником. Полный цикл пока недоступен.
+в [SRS](../VCS_Lite_SRS.pdf). CLI, Repository, MetadataStore и FileStore реализованы;
+полный цикл команд доступен. Итоги проверок приведены в verification.md.
 
 ## Разделение ответственности
 
