@@ -1,5 +1,5 @@
 #include "vcslite/file_store.hpp"
-#include <chrono>
+#include "test_support.hpp"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -18,43 +18,11 @@ using vcslite::FileStore;
 using vcslite::FileEntry;
 
 namespace {
-void require(bool condition, const char* message) {
-    if (!condition) throw std::runtime_error(message);
-}
-
-template <class Function>
-void rejects(Function action, const char* message) {
-    try { action(); } catch (const std::exception&) { return; }
-    throw std::runtime_error(message);
-}
-
-struct TempDirectory {
-    fs::path path;
-    TempDirectory() {
-        const auto seed = std::chrono::steady_clock::now().time_since_epoch().count();
-        for (int i = 0; i < 1000; ++i) {
-            auto candidate = fs::temp_directory_path() /
-                ("vcslite-test-" + std::to_string(seed) + "-" + std::to_string(i));
-            if (fs::create_directory(candidate)) { path = candidate; return; }
-        }
-        throw std::runtime_error("Cannot create test directory");
-    }
-    ~TempDirectory() { std::error_code ec; fs::remove_all(path, ec); }
-};
-
-void write(const fs::path& path, const std::string& data) {
-    fs::create_directories(path.parent_path());
-    std::ofstream out(path, std::ios::binary);
-    out.write(data.data(), static_cast<std::streamsize>(data.size()));
-    out.close();
-    require(static_cast<bool>(out), "Cannot write test file");
-}
-
-std::string read(const fs::path& path) {
-    std::ifstream in(path, std::ios::binary);
-    require(static_cast<bool>(in), "Cannot read test file");
-    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-}
+using test::require;
+using test::rejects;
+using test::TempDirectory;
+using test::read;
+using test::write;
 
 void testFileStore() {
     TempDirectory temp;
@@ -195,7 +163,7 @@ void testFileStore() {
             FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
             FILE_ATTRIBUTE_NORMAL, nullptr)};
         require(handle.value != INVALID_HANDLE_VALUE, "Cannot prepare locked-file test");
-        rejects([&] { store.restore(first); }, "Locked file deletion unexpectedly succeeded");
+        rejects<fs::filesystem_error>([&] { store.restore(first); }, "Locked file deletion unexpectedly succeeded");
         require(read(lockedBackup / "files" / "note.txt") == "xyz", "Backup lost after restore error");
     }
     store.rollback(lockedBackup);
