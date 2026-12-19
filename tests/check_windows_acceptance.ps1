@@ -1,4 +1,7 @@
-param([string]$Executable = (Join-Path $PSScriptRoot '..\build-msvc\src\Release\vcslite.exe'))
+param(
+    [string]$Executable = (Join-Path $PSScriptRoot '..\build-msvc\src\Release\vcslite.exe'),
+    [switch]$SkipBenchmark
+)
 $ErrorActionPreference = 'Stop'
 $exe = (Resolve-Path -LiteralPath $Executable).Path
 $base = Join-Path ([IO.Path]::GetTempPath()) ('vcslite-acceptance-' + [Guid]::NewGuid().ToString('N'))
@@ -100,6 +103,35 @@ try {
         Check ((Get-Text (Join-Path $backups[0].FullName 'files\a.txt')) -ceq 'second-a') 'Backup other file differs'
     } finally { $lock.Dispose() }
     Write-Host 'PASS: backup retained and HEAD unchanged'
+
+    Write-Host '=== AT-07: reject directory junctions ==='
+    $root = New-Repo 'junction'
+    $note = Join-Path $root 'note.txt'
+    Put $note 'original'
+    $null = Run-Vcs $root 0 'commit -m original'
+    $state = Join-Path $root '.vcslite\state.json'
+    $before = Get-Text $state
+    $outside = Join-Path $base 'outside'
+    $null = New-Item -ItemType Directory -Path $outside
+    $protected = Join-Path $outside 'keep.txt'
+    Put $protected 'external'
+    $link = Join-Path $root 'redirect'
+    $null = New-Item -ItemType Junction -Path $link -Target $outside
+    try {
+        foreach ($command in @('status', 'commit -m linked', 'checkout 000001 --force')) {
+            $failure = Run-Vcs $root 1 $command
+            Check ($failure.Err -match 'Reparse point') 'Missing junction diagnostic'
+            Check ((Get-Text $protected) -ceq 'external') 'External file changed'
+            Check ((Get-Text $note) -ceq 'original') 'Working file changed'
+            Check ((Get-Text $state) -ceq $before) 'Junction changed HEAD'
+        }
+    } finally { [IO.Directory]::Delete($link) }
+    Write-Host 'PASS: junction rejected without changing data'
+
+    if ($SkipBenchmark) {
+        Remove-Item -LiteralPath $base -Recurse -Force
+        return
+    }
 
     Write-Host '=== NFR-03: 1000 files / 100000000 bytes ==='
     $root = New-Repo 'benchmark'

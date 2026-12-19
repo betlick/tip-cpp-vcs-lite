@@ -4,13 +4,27 @@
 Сохраняет полные снимки выбранной папки; поддерживает команды `init`,
 `commit`, `log`, `status`, `checkout` и линейную историю.
 
-## Текущий этап
+Команда **q_colds**, ЭФБО-03-25. Гугуев Николай Сергеевич и Поликарпов Евгений Юрьевич.
 
-Реализованы CLI, `Repository`, `MetadataStore` и `FileStore`. Доступен полный
-цикл `init`, `commit`, `log`, `status`, `checkout`, в том числе `checkout --force`
-с сохранением резервной копии. Сборка и семь тестов исходной интегрированной
-реализации прошли на Windows в Debug и Release. Итоговая приёмка по SRS требует
-дополнительных проверок и повторного запуска на macOS.
+## Проверки и CI
+
+[Запуски GitHub Actions](https://github.com/betlick/tip-cpp-vcs-lite/actions/workflows/ci.yml)
+· [Конфигурация](.github/workflows/ci.yml)
+· [Приёмка AT-01–AT-10](docs/testing.md)
+· [Фактические результаты](docs/verification.md)
+
+При отправке изменений и создании или обновлении pull request GitHub Actions
+собирает Debug и Release на macOS, Windows и Ubuntu. Вручную проверку можно
+запустить из Actions → CI → Run workflow после появления файла в основной ветке.
+Каждое задание сборки запускает CTest с проверкой установленной программы.
+На Linux отдельно выполняются AddressSanitizer, UndefinedBehaviorSanitizer
+и измерение покрытия строк с порогом 80%.
+
+В разделе Artifacts доступны XML-отчёты JUnit, журналы CTest и отчёт LLVM
+в HTML. Успешные сборки Release сохраняют архив с README и программой
+в `install/bin`. Для запуска скачайте архив своей ОС, распакуйте ZIP и
+вложенный `.tar.gz` и следуйте разделу об установке. Срок хранения — 14 дней.
+Численные замеры производительности выполняются отдельно на целевых машинах.
 
 ## Документация
 
@@ -37,7 +51,9 @@
 
 ## Среда сборки
 
-- CMake 3.20 или новее.
+- CMake 3.20 или новее. Для локального отчёта JUnit нужен CTest 3.21+.
+- Проверенные версии инструментов приведены в протоколе. На macOS использовались
+  Apple Clang 21 и CMake 4.5.0, на Windows — MSVC 19.52 и CMake 4.5.1.
 - macOS: Apple Clang из Xcode Command Line Tools; для установки инструментов
   используется `xcode-select --install`.
 - Windows: Visual Studio с компонентами разработки классических приложений
@@ -112,6 +128,31 @@ export PATH="$PWD/install/bin:$PATH"
 её путь добавлялся в `PATH`, удаляется соответствующая запись. При собственной
 установке через другой `--prefix` удаляется только установленный `vcslite`
 или `vcslite.exe`, без удаления чужих файлов в общем каталоге.
+
+## Пример работы
+
+Запустите команды в новой папке с копией конфигурации, когда `vcslite`
+уже доступен через PATH. Команды подходят для терминала macOS и PowerShell.
+
+```sh
+vcslite init
+echo mode=dev > config.ini
+vcslite commit -m dev
+echo mode=prod > config.ini
+vcslite status
+vcslite commit -m prod
+vcslite log
+vcslite checkout 000001
+vcslite status
+vcslite checkout 000002
+```
+
+Первый `status` покажет изменение config.ini. После возврата к версии
+000001 файл снова содержит mode=dev, а статус чист. Сохранять новые версии
+можно после возврата к последнему коммиту. Если есть несохранённые правки,
+обычный checkout откажет. При `vcslite checkout 000002 --force` программа
+заменит рабочие файлы и выведет путь к резервной копии. Извлечь прежние файлы
+можно вручную из подкаталога `files` этой копии.
 
 ## Правила работы с репозиторием
 

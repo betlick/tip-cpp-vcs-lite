@@ -1,63 +1,74 @@
-# Распределение этапа «Требования и структура/CMake»
+# q_colds · работа в двух ветках
 
-Участник 1 - разработчик на macOS. Участник 2 - разработчик на Windows.
-ФИО подставляются после согласования. План касается ближайшей защиты первых
-двух пунктов; полная реализация команд относится к следующим этапам.
+Общая база — `829e448`. Патчи применяются в чистых копиях проекта на этой
+ревизии. В общей рабочей папке с готовыми правками повторно применять их
+не нужно. Перед фиксацией каждый участник проверяет свою часть и результат
+тестов. Наборы файлов разделены, порядок объединения произвольный.
 
-## Что входит в структуру
+## Гугуев Николай Сергеевич · macOS
 
-1. Разделение файлов по назначению: интерфейсы, реализация, документация, тесты.
-2. Ответственность классов и направление зависимостей.
-3. Общие структуры данных, сигнатуры методов и правила ошибок.
-4. Структура .vcslite и формат метаданных.
-5. CMake: стандарт языка, библиотеки, исполняемая цель, тесты и установка.
-6. Воспроизводимая сборка и запуск каркаса на обеих ОС.
+**Ветка** `feature/macos-history`
 
-## Конкретные задания
+- Сверить SRS с реализацией, включая UML и критерии приёмки. Объяснить
+  отличие HEAD от latest и правило выбора родителя.
+- Проверить обработку JSON и повреждённой цепочки в MetadataStore и Repository.
+  Показать тесты history, metadata_errors, state_errors и rollback.
+- Повторить замеры Release на SSD и записать результаты в verification.md.
 
-| Часть | Участник 1, macOS | Участник 2, Windows | Общий результат |
-| --- | --- | --- | --- |
-| Требования | Объяснить назначение, команды, линейную историю и границы версии | Проверить требования к путям, ссылкам, восстановлению и Windows | Согласованная SRS, понимание FR/NFR |
-| Общие типы | Представить Commit, RepositoryState, HistoryResult и CheckoutResult | Проверить FileEntry, StatusResult и применимость path на Windows | Согласованный types.hpp |
-| Интерфейсы | CLI, Repository, MetadataStore и порядок вызовов | FileStore: scan, compare, снимки, резервирование и откат | Совместимые заголовки |
-| Архитектура | Подготовить направление вызовов и связь с командами | Проверить файловую часть и альтернативы checkout | architecture.md и contracts.md |
-| CMake | Объяснить корневой и src/CMakeLists.txt, собрать и запустить на macOS | Собрать тем же CMake-проектом через MSVC, проверить --config | Одна переносимая конфигурация |
-| Проверки каркаса | Запустить справку и начальные тесты на macOS | Запустить справку и те же тесты на Windows | Фактические результаты в verification.md |
+```sh
+git switch -c feature/macos-history 829e448
+git apply --check ../q_colds-macos.patch
+git apply ../q_colds-macos.patch
+cmake -S . -B build-mac -DCMAKE_BUILD_TYPE=Release
+cmake --build build-mac --parallel
+ctest --test-dir build-mac --output-on-failure --no-tests=error
+ctest --test-dir build-mac -R 'history|metadata_errors|state_errors|rollback' -V
+cmake --install build-mac --config Release --prefix install-mac
+python3 tests/benchmark.py install-mac/bin/vcslite
+```
 
-Каркас файлов уже подготовлен. Каждый участник разбирает свою часть,
-проверяет её на своём компьютере и предлагает исправления. Полностью
-переписывать файлы для подтверждения участия не требуется.
+В этой части находятся PDF, docs/architecture.md, docs/contracts.md,
+docs/verification.md, заголовок MetadataStore, src/json.hpp, src/metadata_store.cpp,
+src/repository.cpp, tests/CMakeLists.txt, tests/check_core.cpp,
+tests/test_support.hpp, tests/check_file_store.cpp и tests/benchmark.py.
 
-## Владение файлами при дальнейшей реализации
+## Поликарпов Евгений Юрьевич · Windows
 
-| Участник | Основные файлы |
-| --- | --- |
-| 1 | src/main.cpp, src/cli.cpp, src/repository.cpp, src/metadata_store.cpp и соответствующие заголовки |
-| 2 | src/file_store.cpp, include/vcslite/file_store.hpp, файловые проверки и инструкция Windows |
-| Совместно | types.hpp, error.hpp, contracts.md; изменения CMake согласуются до объединения |
+**Ветка** `feature/windows-ci`
 
-## Когда первые два пункта готовы к показу
+- Проверить матрицу GitHub Actions, отчёты CTest и выпуск архивов Release.
+  Объяснить условия отказа задания и отдельную проверку покрытия.
+- Собрать обе конфигурации MSVC. Продемонстрировать тест установки и
+  windows_recovery с блокировкой state.json, блокировкой рабочего файла и junction.
+- Запустить полный сценарий PowerShell на SSD. Записать версию Windows, MSVC,
+  CMake, число пройденных проверок, возможные SKIP и таблицу времени в отдельный
+  файл docs/verification-windows.md после фактического запуска.
 
-- Требования определяют объём версии и критерии проверки; оба участника
-  объясняют ограничения и основные сценарии.
-- Структура показывает разделение модулей, общие данные и связи.
-- Заголовки и реализации согласованы; все цели компилируются и связываются.
-- Из чистого каталога проходят cmake -S, cmake --build и доступные CTest-тесты.
-- Запуск --help продемонстрирован на macOS и Windows, среда зафиксирована.
-- Оставшиеся заглушки обозначены как незавершённая функциональность.
+```powershell
+git switch -c feature/windows-ci 829e448
+git apply --check ../q_colds-windows.patch
+git apply ../q_colds-windows.patch
+cmake -S . -B build-msvc -A x64
+cmake --build build-msvc --config Debug --parallel
+ctest --test-dir build-msvc -C Debug --output-on-failure --no-tests=error
+cmake --build build-msvc --config Release --parallel
+ctest --test-dir build-msvc -C Release --output-on-failure --no-tests=error
+ctest --test-dir build-msvc -C Release -R 'windows_recovery|installed_cli|file_store_checks' -V
+cmake --install build-msvc --config Release --prefix install-msvc
+powershell -NoProfile -File tests/check_windows_acceptance.ps1 -Executable install-msvc/bin/vcslite.exe
+```
 
-Фактические критерии оценивания определяет преподаватель. Приёмка первых
-двух пунктов не означает завершения тестирования и развёртывания всего продукта.
+В этой части находятся .github/workflows/ci.yml, scripts/coverage.sh,
+корневой CMakeLists.txt, tests/acceptance/, tests/check_windows_acceptance.ps1,
+README.md, docs/file_store.md, docs/testing.md и этот план.
 
-## Что объяснять на защите
+## Совместная проверка
 
-Участник 1: зачем нужны требования и линейная история, как CLI вызывает
-Repository, зачем выделен MetadataStore, какие цели создаёт CMake и как
-они связываются.
+В чистой копии до объединения ветка macOS добавляет семь сценариев к семи
+исходным. Ветка Windows добавляет установку на обеих ОС и windows_recovery
+на Windows. После объединения ожидается 15 тестов на каждой целевой ОС
+при стандартных параметрах. Проверить отсутствие пропусков в журнале.
 
-Участник 2: как представлены файлы, почему FileStore отделён от правил
-истории, как спроектированы сравнение и безопасное восстановление, какие
-различия Windows учтены и как прошла сборка MSVC.
-
-Оба: что реализовано сейчас, что остаётся заглушками и как их части
-соединяются через общие интерфейсы.
+После публикации workflow проверить шесть сборок, два задания Clang,
+скачать отчёты и запустить программу из архива своей ОС. Для защиты сохранить
+ссылку на успешный запуск именно объединённой версии и идентификатор коммита.
