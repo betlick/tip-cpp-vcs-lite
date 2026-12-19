@@ -43,10 +43,9 @@ cmake --install build-msvc --config Release --prefix install-msvc
 install-msvc\bin\vcslite.exe --help
 ```
 
-Существующие четыре проверки CTest дополнены `file_store_checks`,
-`repository_smoke` и `repository_files`. Первый тест проверяет файловый модуль
-напрямую, остальные два — взаимодействие модулей через CLI. Всего ожидается
-семь зарегистрированных тестов. При отсутствии права на создание символических
+Тест `file_store_checks` проверяет файловый модуль напрямую.
+Сценарии `repository_smoke` и `repository_files` проверяют его через CLI.
+Тест `windows_recovery` проверяет блокировки и junction. При отсутствии права на создание символических
 ссылок соответствующие проверки выводят `SKIP`; пропуск можно увидеть через
 `ctest --test-dir build-msvc -C Debug -R file_store_checks -V`.
 
