@@ -42,3 +42,24 @@ add_test(NAME repository_files
         "-DVCSLITE_TEST_DIRECTORY=${CMAKE_CURRENT_BINARY_DIR}/repository_files"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/check_repository_files.cmake"
 )
+
+add_executable(core_checks check_core.cpp)
+target_link_libraries(core_checks PRIVATE vcslite_cli)
+target_include_directories(core_checks PRIVATE "${PROJECT_SOURCE_DIR}/src")
+if(MSVC)
+    target_compile_options(core_checks PRIVATE /W4 /utf-8 /permissive-)
+else()
+    target_compile_options(core_checks PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+foreach(scenario IN ITEMS json_strings json_errors state_errors metadata_errors history cli_output)
+    add_test(NAME ${scenario} COMMAND core_checks ${scenario})
+endforeach()
+set_tests_properties(json_strings json_errors file_store_checks PROPERTIES LABELS "unit")
+set_tests_properties(state_errors metadata_errors history cli_output
+    cli_help cli_invalid_command cli_argument_matrix repository_smoke
+    repository_metadata_smoke repository_files PROPERTIES LABELS "integration")
+if(UNIX)
+    add_test(NAME rollback COMMAND core_checks rollback)
+    set_tests_properties(rollback PROPERTIES LABELS "acceptance" SKIP_REGULAR_EXPRESSION "SKIP:")
+endif()

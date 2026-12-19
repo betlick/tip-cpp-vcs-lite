@@ -79,7 +79,22 @@ bool validTime(const std::string& time) {
     for (std::size_t i = 0; i < 19; ++i)
         if (i != 4 && i != 7 && i != 10 && i != 13 && i != 16 &&
             !std::isdigit(static_cast<unsigned char>(time[i]))) return false;
-    return true;
+    const auto number = [&](std::size_t pos) {
+        return (time[pos] - '0') * 10 + (time[pos + 1] - '0');
+    };
+    const int year = 100 * number(0) + number(2);
+    const int month = number(5), day = number(8);
+    const bool leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    const int days[] = {0, 31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    return year > 0 && month >= 1 && month <= 12 && day >= 1 && day <= days[month] &&
+           number(11) < 24 && number(14) < 60 && number(17) < 60;
+}
+
+void validateState(const RepositoryState& state) {
+    if (state.head.has_value() != state.latest.has_value())
+        throw Error("Inconsistent repository state");
+    if (state.head && numericId(*state.head) > numericId(*state.latest))
+        throw Error("HEAD exceeds latest");
 }
 
 } // namespace
@@ -87,25 +102,45 @@ bool validTime(const std::string& time) {
 MetadataStore::MetadataStore(fs::path workingRoot) : workingRoot_(std::move(workingRoot)) {}
 
 RepositoryState MetadataStore::readState() const {
+    return loadState(nullptr);
+}
+
+RepositoryState MetadataStore::loadState(std::vector<Commit>* history) const {
     const auto file = detail::storage(workingRoot_) / "state.json";
     detail::requireInsideStorage(workingRoot_, file);
     auto root = detail::JsonParser(detail::readText(file)).parse();
     exactFields(root, {"head", "latest"});
     RepositoryState state{optionalId(root.at("head")), optionalId(root.at("latest"))};
-    if (state.head.has_value() != state.latest.has_value()) throw Error("Inconsistent repository state");
-    if (state.head) {
-        if (numericId(*state.head) > numericId(*state.latest)) throw Error("HEAD exceeds latest");
-        const auto head = readCommit(*state.head);
-        const auto latest = readCommit(*state.latest);
-        (void)head;
-        (void)latest;
+    validateState(state);
+
+    // Gaps in the numbering are legal. Each parent must be the preceding published ID.
+    const auto parent = detail::storage(workingRoot_) / "commits";
+    detail::requireRegularDirectory(parent);
+    std::vector<std::string> ids;
+    for (const auto& entry : fs::directory_iterator(parent)) {
+        const auto id = entry.path().filename().u8string();
+        numericId(id);
+        ids.push_back(id);
     }
+    std::sort(ids.begin(), ids.end(), [](const auto& a, const auto& b) {
+        return a.size() == b.size() ? a < b : a.size() < b.size();
+    });
+    std::optional<std::string> previous;
+    bool foundHead = !state.head;
+    for (const auto& id : ids) {
+        auto commit = readCommit(id);
+        if (commit.parentId != previous) throw Error("Broken parent chain at commit " + id);
+        if (state.head == id) foundHead = true;
+        previous = id;
+        if (history) history->push_back(std::move(commit));
+    }
+    if (!foundHead || previous != state.latest)
+        throw Error("Repository state does not match published commits");
     return state;
 }
 
 void MetadataStore::writeState(const RepositoryState& state) const {
-    if (state.head.has_value() != state.latest.has_value()) throw Error("Inconsistent repository state");
-    if (state.head) { numericId(*state.head); numericId(*state.latest); }
+    validateState(state);
     const auto base = detail::storage(workingRoot_);
     detail::requireInsideStorage(workingRoot_, base / "state.json");
     detail::requireRegularDirectory(base);
@@ -150,7 +185,8 @@ Commit MetadataStore::readCommit(const std::string& id) const {
     for (const auto& item : files.array) {
         exactFields(item, {"path", "size"});
         const auto name = item.at("path").asString();
-        if (name.empty() || name.find('\\') != std::string::npos ||
+        if (name.empty() || name.find('\0') != std::string::npos ||
+            name.find('\\') != std::string::npos ||
             !paths.insert(name).second) throw Error("Invalid manifest path");
         auto path = fs::u8path(name);
         detail::requireSafeRelative(path);
@@ -172,18 +208,13 @@ void MetadataStore::writeCommit(const Commit& commit, const fs::path& temporaryD
 }
 
 std::vector<Commit> MetadataStore::readHistory() const {
-    const auto parent = detail::storage(workingRoot_) / "commits";
-    detail::requireInsideStorage(workingRoot_, parent / "placeholder");
-    detail::requireRegularDirectory(parent);
-    std::vector<Commit> history;
-    for (const auto& entry : fs::directory_iterator(parent)) {
-        const auto id = entry.path().filename().string();
-        numericId(id);
-        history.push_back(readCommit(id));
-    }
-    std::sort(history.begin(), history.end(), [](const Commit& a, const Commit& b) {
-        return numericId(a.id) > numericId(b.id);
-    });
-    return history;
+    return readLog().commits;
+}
+
+HistoryResult MetadataStore::readLog() const {
+    HistoryResult result;
+    result.head = loadState(&result.commits).head;
+    std::reverse(result.commits.begin(), result.commits.end());
+    return result;
 }
 } // namespace vcslite

@@ -12,16 +12,8 @@ namespace vcslite {
 namespace fs = std::filesystem;
 namespace {
 
-std::string nextId(const fs::path& root, const std::optional<std::string>& latest) {
+std::string nextId(const std::optional<std::string>& latest) {
     std::uintmax_t maximum = latest ? std::stoull(*latest) : 0;
-    const auto commits = detail::storage(root) / "commits";
-    detail::requireRegularDirectory(commits);
-    for (const auto& entry : fs::directory_iterator(commits)) {
-        const auto name = entry.path().filename().string();
-        if (name.empty() || name.find_first_not_of("0123456789") != std::string::npos)
-            throw Error("Invalid commit directory");
-        maximum = std::max(maximum, static_cast<std::uintmax_t>(std::stoull(name)));
-    }
     if (maximum >= 999'999'999'999'999'999ULL) throw Error("Commit IDs exhausted");
     std::ostringstream out;
     out << std::setw(6) << std::setfill('0') << (maximum + 1);
@@ -79,7 +71,7 @@ Commit Repository::commit(const std::string& message) {
         if (files_.compare(snapshot).empty()) throw Error("No changes to commit");
     }
     const auto entries = files_.scan();
-    const auto id = nextId(root_, state.latest);
+    const auto id = nextId(state.latest);
     const auto tempParent = detail::storage(root_) / "tmp";
     detail::requireRegularDirectory(tempParent);
     const auto temporary = detail::uniquePath(tempParent, "commit-");
@@ -102,8 +94,7 @@ Commit Repository::commit(const std::string& message) {
 }
 
 HistoryResult Repository::log() const {
-    const auto state = metadata_.readState();
-    return {metadata_.readHistory(), state.head};
+    return metadata_.readLog();
 }
 
 StatusResult Repository::status() const {

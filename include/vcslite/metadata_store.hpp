@@ -16,7 +16,10 @@ public:
                      const std::filesystem::path& temporaryCommitDirectory) const;
     [[nodiscard]] std::vector<Commit> readHistory() const;
 
+    [[nodiscard]] HistoryResult readLog() const;
+
 private:
+    RepositoryState loadState(std::vector<Commit>* history) const;
     std::filesystem::path workingRoot_;
 };
 

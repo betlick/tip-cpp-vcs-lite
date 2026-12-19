@@ -1,3 +1,70 @@
+# Протокол проверки VCS Lite
+
+## Локальная проверка q_colds от 19.12.2026
+
+Проверена совокупность изменений поверх `829e448`. Среда — macOS 26.7.3
+(25G342), arm64, Apple M4, 16 ГиБ ОЗУ, SSD, Apple Clang 21.0.0, CMake
+и CTest 4.5.0. Результаты для Windows ниже относятся к предыдущим ревизиям.
+Для текущих изменений запуск на Windows и в GitHub Actions ещё не подтверждён.
+
+| Проверка | Фактический результат |
+| --- | --- |
+| Исходная версия, Debug | 7 из 7 |
+| Новые тесты до исправления кода | Воспроизведены ошибки json_errors, state_errors, metadata_errors и history |
+| Объединённая версия, Debug и Release | 15 из 15 в каждой конфигурации |
+| Debug с AddressSanitizer и UndefinedBehaviorSanitizer | 15 из 15, диагностик санитайзеров нет |
+| LLVM Coverage по src и include | 849 из 887 строк (95,72%), 545 из 680 исходов ветвлений (80,15%) |
+| Синтаксис и выражения workflow | actionlint 1.7.7 завершился с кодом 0 |
+
+### Сценарии приёмки на macOS
+
+| Сценарии | Наблюдение | Итог |
+| --- | --- | --- |
+| AT-01 | Вне репозитория ошибка, повторный init сохранил состояние | Пройдён |
+| AT-02 | Снимки сохранили байты, кириллицу и пробелы. Пустая первая версия допустима, повтор без изменений отклонён | Пройдён |
+| AT-03 | status различил добавление, удаление и правку при прежнем размере и времени. log вывел две версии | Пройдён |
+| AT-04 | Восстановлены пути и байты, включая переходы файл ↔ каталог | Пройдён |
+| AT-05 | При отказе из-за правок или неверного ID сохранены рабочий файл и HEAD | Пройдён |
+| AT-06 | На старом HEAD коммит отклонён. После возврата создалась версия 000003 с родителем 000002 | Пройдён |
+| AT-07 | Некорректные метаданные, пути, ссылки и повреждения состава снимка отклонены | Пройдён для macOS |
+| AT-08 | Проверены лимиты, справка, отказ публикации и откат при запрете записи состояния. Замеры приведены ниже | Пройдён для macOS |
+| AT-09 | Предупреждение и путь к копии выведены. Копия сохранила изменённые и новые файлы, удалённый отсутствует | Пройдён |
+| AT-10 | installed_cli установил программу в отдельный каталог, вызвал все команды по имени и удалил установку с сохранением данных | Пройдён для macOS |
+
+### Воспроизведение
+
+```sh
+cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+cmake --build build-debug --parallel 4
+ctest --test-dir build-debug --output-on-failure --no-tests=error --output-junit tests.xml
+cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+cmake --build build-release --parallel 4
+ctest --test-dir build-release --output-on-failure --no-tests=error --output-junit tests.xml
+cmake --install build-release --config Release --prefix install
+python3 tests/benchmark.py install/bin/vcslite
+CXXFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all" cmake -S . -B build-sanitizers -DCMAKE_BUILD_TYPE=Debug
+cmake --build build-sanitizers --parallel 4
+ctest --test-dir build-sanitizers --output-on-failure --no-tests=error --output-junit tests.xml
+```
+
+Для покрытия использовалась команда из [плана тестирования](testing.md).
+Для `CMAKE_COMPILE_WARNING_AS_ERROR` нужен CMake 3.24 или новее.
+
+### NFR-03 · установленная Release-версия
+
+Набор из 1000 файлов по 100 000 байт. Перед каждым status и commit
+изменялся один байт. Для checkout использованы версии 000002, 000003 и 000004.
+Все девять измерений уложились в 10 секунд, содержимое и чистый статус
+после каждого восстановления подтверждены.
+
+| Прогон | status, с | commit, с | checkout, с |
+| --- | ---: | ---: | ---: |
+| 1 | 0,088 | 0,341 | 0,631 |
+| 2 | 0,086 | 0,325 | 0,612 |
+| 3 | 0,089 | 0,342 | 0,610 |
+
+## Архив проверок предыдущих версий
+
 # Проверка каркаса: 16–17.11.2026
 
 ## Проверенная среда

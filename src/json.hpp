@@ -136,7 +136,8 @@ private:
         }
         throw Error("Unterminated JSON string");
     }
-    Json value() {
+    Json value(unsigned depth = 0) {
+        if (depth > 32) throw Error("JSON nesting limit exceeded");
         space();
         if (pos_ >= source_.size()) throw Error("Missing JSON value");
         Json result;
@@ -144,16 +145,18 @@ private:
         if (ch == '"') { result.kind = Json::Kind::string; result.text = string(); }
         else if (ch == '{') {
             result.kind = Json::Kind::object; ++pos_;
-            if (!take('}')) do {
-                auto key = string(); expect(':');
-                if (!result.object.emplace(std::move(key), value()).second)
-                    throw Error("Duplicate JSON field");
-            } while (take(','));
-            if (source_[pos_ - 1] != '}') expect('}');
+            if (!take('}')) {
+                do {
+                    auto key = string(); expect(':');
+                    if (!result.object.emplace(std::move(key), value(depth + 1)).second)
+                        throw Error("Duplicate JSON field");
+                } while (take(','));
+                expect('}');
+            }
         } else if (ch == '[') {
             result.kind = Json::Kind::array; ++pos_;
             if (!take(']')) {
-                do { result.array.push_back(value()); } while (take(','));
+                do { result.array.push_back(value(depth + 1)); } while (take(','));
                 expect(']');
             }
         } else if (source_.compare(pos_, 4, "null") == 0) pos_ += 4;
